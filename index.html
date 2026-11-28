@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="v0.5.2">
+<meta name="app-version" content="v0.5.3">
 <meta name="theme-color" content="#1f5f9e">
 <title>Registros ABM</title>
 <style>
@@ -313,7 +313,7 @@ function openRec(id){
     ${F.map(f=>fieldHtml(f,d[f.k])).join('')}
     ${r?`<p class="meta">Última modificación: ${new Date(r.updatedAt).toLocaleString()}${r.dev?' · '+esc(r.dev):''}</p>`:''}
     <div class="row"><button class="btn" data-x>Cancelar</button><button class="btn p" id="fSave">Guardar</button></div>
-    ${r?'<div class="acts"><button class="btn d" id="fDel">🗑 Eliminar registro</button></div>':''}`);
+    ${r?'<div class="acts"><button class="btn" id="fMv">📦 Mover a otra pestaña</button><button class="btn d" id="fDel">🗑 Eliminar registro</button></div>':''}`);
   ov.querySelector('#fSave').onclick=()=>{
     const nd={};
     F.forEach(f=>{const el=ov.querySelector(`[name="${CSS.escape(f.k)}"]`);if(!el)return;
@@ -323,6 +323,7 @@ function openRec(id){
     it.d={...it.d,...nd};it.parentId=ov.querySelector('#fSub').value;it.entityId=e.id;
     put(it);close(ov);render();toast('Guardado');
   };
+  if(r)ov.querySelector('#fMv').onclick=()=>{close(ov);openMoveRec(r);};
   if(r)ov.querySelector('#fDel').onclick=()=>{if(confirm('¿Eliminar este registro?')){del(r);close(ov);render();toast('Eliminado');}};
 }
 
@@ -685,6 +686,54 @@ $('#list').addEventListener('click',ev=>{
 });
 let lastDay=todayStr();
 function checkDay(){const t=todayStr();if(t!==lastDay){lastDay=t;render();}}
+/* ---------- Mover un registro a otra pestaña ---------- */
+function openMoveRec(r){
+  const e=st.items[r.entityId];if(!e)return;
+  const dests=ents().filter(x=>x.id!==e.id);
+  if(!dests.length){toast('No hay otra pestaña. Creala primero con ＋');return;}
+  const ov=modal(`<h2>Mover registro a otra pestaña</h2>
+    <p><b>${esc(recTitle(e,r))}</b></p><p class="meta">Está en “${esc(e.d.name)}” › “${esc((st.items[r.parentId]||{d:{}}).d.name||'')}”. Los cambios sin guardar del formulario no se incluyen.</p>
+    <label>Pestaña destino</label><select id="rDst">${dests.map(x=>`<option value="${x.id}">${esc(x.d.name)}</option>`).join('')}</select>
+    <label id="rSubL">Sub-pestaña destino</label><select id="rSub"></select>
+    <div id="rNewW"><label>Nombre de la nueva</label><input id="rNew"></div>
+    <label class="ck"><input type="checkbox" id="rAdd" checked> Agregar a la pestaña destino los campos que le falten</label>
+    <p class="meta" id="rInfo"></p>
+    <div class="row"><button class="btn" data-x>Cancelar</button><button class="btn p" id="rGo">Mover</button></div>`);
+  const q=x=>ov.querySelector(x);
+  const upd=()=>{
+    const t=st.items[q('#rDst').value],cur=q('#rSub').value;
+    q('#rSubL').textContent=`${subLbl(t)} destino`;
+    const ss=shownSubs(t);
+    q('#rSub').innerHTML=ss.map(s=>`<option value="${s.id}" ${s.id===cur?'selected':''}>${esc(s.d.name)}</option>`).join('')+`<option value="_new" ${!ss.length||cur==='_new'?'selected':''}>＋ Nueva ${esc(subLbl(t).toLowerCase())}…</option>`;
+    q('#rNewW').style.display=q('#rSub').value==='_new'?'':'none';
+    if(!q('#rNew').value)q('#rNew').value=(st.items[r.parentId]||{d:{}}).d.name||'General';
+    const miss=mapFields(e,t).filter(m=>!m.tf&&!isEmptyV(r.d[m.sf.k])).map(m=>m.sf.l);
+    q('#rInfo').innerHTML=miss.length?`Campos con datos que no existen en “${esc(t.d.name)}”: <b>${miss.map(esc).join(', ')}</b>. `+(q('#rAdd').checked?'Se van a agregar a esa pestaña.':'Sus datos se conservan, pero no se ven hasta que agregues esos campos.'):'Todos los campos con datos existen en la pestaña destino.';
+  };
+  q('#rDst').onchange=upd;q('#rSub').onchange=upd;q('#rAdd').onchange=upd;upd();
+  q('#rGo').onclick=()=>{
+    const t=st.items[q('#rDst').value];let sid=q('#rSub').value;
+    let sub=sid==='_new'?null:st.items[sid];
+    if(!sub){
+      const n=q('#rNew').value.trim();if(!n){toast('Poné un nombre');return;}
+      sub=subsOf(t.id).find(x=>x.d.name.toLowerCase()===n.toLowerCase());
+      if(!sub){sub={id:uid(),kind:'subtab',parentId:t.id,entityId:t.id,deleted:0,d:{name:n,order:subsOf(t.id).length}};put(sub);}
+    }
+    if(!confirm(`¿Mover “${recTitle(e,r)}” a “${t.d.name}” › “${sub.d.name}”?`))return;
+    const kmap={},tf=[...(t.d.fields||[])];let added=false;
+    mapFields(e,t).forEach(m=>{
+      if(m.tf){kmap[m.sf.k]=m.tf.k;return;}
+      if(!q('#rAdd').checked||isEmptyV(r.d[m.sf.k]))return;
+      let k=m.sf.k;if(tf.some(f=>f.k===k))k='f_'+uid().slice(0,8);
+      tf.push({...JSON.parse(JSON.stringify(m.sf)),k,main:0});kmap[m.sf.k]=k;added=true;
+    });
+    if(added){t.d={...t.d,fields:tf};put(t);}
+    const nd={};Object.keys(r.d).forEach(k=>{if(!(k in kmap))nd[k]=r.d[k];});Object.keys(r.d).forEach(k=>{if(k in kmap)nd[kmap[k]]=r.d[k];});
+    r.d=nd;r.entityId=t.id;r.parentId=sub.id;put(r);
+    ui.ent=t.id;ui.sub[t.id]=sub.id;save();close(ov);render();toast('Registro movido');
+  };
+}
+
 function cfgEnt(e){
   let F=JSON.parse(JSON.stringify(e.d.fields||[]));
   const ov=modal(`<h2>Configurar pestaña</h2>
