@@ -3,9 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="v0.5.3">
+<meta name="app-version" content="v0.5.4">
 <meta name="theme-color" content="#1f5f9e">
 <title>Registros ABM</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Registros">
 <style>
 :root{--bg:#f3f5f8;--card:#fff;--tx:#1b2430;--mut:#6b7684;--pri:#1f5f9e;--pri2:#e6effa;--bd:#dde3ea;--ok:#2e9e5b;--warn:#e09a00;--err:#c0392b}
 @media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1c232c;--tx:#e6ebf1;--mut:#93a0ad;--pri:#2f6fae;--pri2:#24384d;--bd:#2c3642}}
@@ -925,6 +931,21 @@ async function importJson(file){
   }catch(e){toast('No se pudo importar: '+e.message);}
 }
 
+/* ---------- Instalar como app (PWA) ---------- */
+let pwaPrompt=null;
+const esInstalada=()=>!!((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone);
+window.addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();pwaPrompt=ev;});
+window.addEventListener('appinstalled',()=>{pwaPrompt=null;toast('App instalada ✔');});
+async function instalarApp(){
+  if(pwaPrompt){const p=pwaPrompt;pwaPrompt=null;p.prompt();try{await p.userChoice;}catch(e){}return;}
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  modal(`<h2>Instalar la app</h2>${ios
+    ?'<p>En Safari: tocá <b>Compartir</b> (cuadrado con flecha) → <b>Agregar a inicio</b>.</p>'
+    :'<p>En Chrome (celular): menú <b>⋮</b> → <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.</p><p>En la compu (Chrome o Edge): ícono de instalar en la barra de direcciones, o menú → <b>Instalar ABM Registros</b>.</p>'}
+    <p class="meta">${ios?'En iPhone la app instalada guarda sus datos aparte del navegador: cargá la URL de la Sheet en ⚙️ y sincronizá.':'La app instalada usa los mismos datos que el navegador.'} Si ya está instalada, abrila desde su ícono.</p>
+    <div class="row"><button class="btn" data-x>Cerrar</button></div>`,true);
+}
+
 /* ---------- Configuración ---------- */
 function openCfg(){
   const m=st.meta,pend=Object.keys(m.dirty).length;
@@ -935,6 +956,7 @@ function openCfg(){
     <div class="row"><button class="btn" id="sTest">Probar conexión</button><button class="btn p" id="sSave">Guardar</button></div>
     <p class="meta">Cambios pendientes de subir: <b>${pend}</b><br>Última sincronización: ${m.lastSync?new Date(m.lastSync).toLocaleString():'nunca'}${m.syncErr?`<br>Último error: ${esc(m.syncErr)}`:''}</p>
     <div class="acts">
+      ${esInstalada()?'':'<button class="btn" id="pwaIns">📲 Instalar la app (ícono en el inicio)</button><hr>'}
       <button class="btn" id="sSync">🔄 Sincronizar ahora</button>
       <button class="btn" id="sFull">♻️ Sincronización completa (reenviar todo)</button><hr>
       <button class="btn" id="xExp">📤 Exportar a planilla (.xlsx)</button>
@@ -965,6 +987,7 @@ function openCfg(){
   q('#jExp').onclick=()=>exportJson();
   q('#bOpen').onclick=()=>{close(ov);openBulk();};
   q('#bHist').onclick=()=>{close(ov);openHist();};
+  if(q('#pwaIns'))q('#pwaIns').onclick=()=>{close(ov);instalarApp();};
   let mode='';const fi=q('#fImp');
   q('#xImp').onclick=()=>{mode='x';fi.accept='.xlsx,.xls';fi.click();};
   q('#jImp').onclick=()=>{mode='j';fi.accept='.json,application/json';fi.click();};

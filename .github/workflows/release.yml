@@ -35,7 +35,7 @@ concurrency:
 env:
   # Archivos HTML con <meta name="app-version"> (separados por espacio) y archivos a adjuntar a cada Release.
   APP_FILE: "index.html"
-  ADJUNTOS: "index.html sw.js apps-script/Codigo.gs"
+  ADJUNTOS: "index.html sw.js manifest.webmanifest apps-script/Codigo.gs"
   # Planilla publicada en la web como .xlsx (vacío = no se adjunta).
   PLANILLA_URL: ""
   PLANILLA_NOMBRE: "planilla.xlsx"

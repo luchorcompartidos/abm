@@ -1,6 +1,10 @@
-// Permite abrir la app sin conexión (red primero, copia en caché como respaldo)
+// Permite instalar la app y abrirla sin conexión (red primero, copia en caché como respaldo)
 const C = 'abm-registros-v1';
-self.addEventListener('install', e => self.skipWaiting());
+// Copia inicial al instalar: así abre sin conexión aunque todavía no se haya navegado con red
+const BASE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(C).then(c => c.addAll(BASE)).catch(() => {}).then(() => self.skipWaiting()));
+});
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
@@ -10,6 +14,8 @@ self.addEventListener('fetch', e => {
       const cp = r.clone();
       caches.open(C).then(c => c.put(e.request, cp));
       return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
+    }).catch(() => caches.match(e.request, { ignoreSearch: true })
+      .then(r => r || (e.request.mode === 'navigate' ? caches.match('index.html') : null))
+      .then(r => r || Response.error()))
   );
 });
